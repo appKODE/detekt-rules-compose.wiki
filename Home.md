@@ -99,28 +99,23 @@ Row(modifier = Modifier.heightIn(min = 24.dp)) {
 ```
 
 
-## Rules `ModifierArgumentPosition` and `ModifierParameterPosition`
+## Rule `ModifierParameterPosition`
 
-Ensure that `modifier` is declared and passed as a first parameter/argument:
+Ensure that `modifier` is declared as a first parameter:
 
 ```kotlin
 Button(
-  arrangement = Vertical,
-  modifier = Modifier,
+  arrangement: Arrangement = Vertical,
+  modifier: Modifier = Modifier,
 )
-
-Button(arrangement = Vertical, modifier = Modifier.padding(24.dp))
 ```
 Should be replaced with:
 ```kotlin
 Button(
-  modifier = Modifier,
-  arrangement = Vertical,
+  modifier: Modifier = Modifier,
+  arrangement: Arrangement = Vertical,
 )
-
-Button(modifier = Modifier.padding(24.dp), arrangement = Vertical)
 ```
-
 
 ## Rule `PublicComposablePreview`
 
