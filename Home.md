@@ -101,21 +101,39 @@ Row(modifier = Modifier.heightIn(min = 24.dp)) {
 
 ## Rule `ModifierParameterPosition`
 
-Ensure that `modifier` is declared as a first parameter:
+Ensure that `modifier` is declared as a first parameter after required parameters and before optional parameters:
 
 ```kotlin
-Button(
-  arrangement: Arrangement = Vertical,
+@Composable
+fun Button(
   modifier: Modifier = Modifier,
+  text: String,
+  onClick: () -> Unit,
+  arrangement: Arrangement = Vertical,
 )
 ```
 Should be replaced with:
 ```kotlin
-Button(
+@Composable
+fun Button(
+  text: String,
+  onClick: () -> Unit,
   modifier: Modifier = Modifier,
   arrangement: Arrangement = Vertical,
 )
 ```
+
+**Rationale**: this would allow one to write a short form
+```kotlin
+Button("Continue", onClick = { ... })
+Title("Hello")
+```
+otherwise it would be required to always use named parameters
+```kotlin
+Button(text = "Continue", onClick = { ... })
+Title(text = "Hello")
+```
+Google's `androidx.compose.material` composables follow this convention.
 
 ## Rule `PublicComposablePreview`
 
