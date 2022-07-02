@@ -82,6 +82,77 @@ fun Box(onScroll: () -> Unit) // ✅ correct
 ```
 
 
+## Rule `ComposeableParametersOrdering`
+
+Checks that parameters of Composable functions have a correct order:
+
+1. Required parameters come first
+2. Optional parameters come after required
+
+Non-compliant:
+
+```kotlin
+Header(
+  title: String,
+  enabled: Boolean = false,
+  description: String,
+)
+```
+
+Compliant:
+
+```kotlin
+Header(
+  title: String,
+  description: String,
+  enabled: Boolean = false,
+)
+```
+
+
+## Rule `ModifierDefaultValue`
+
+Checks that the `modifier` parameter of a `Composable` function has the correct default value.
+
+Using a default value other than `Modifier` can lead to various non-obvious issues and inconveniences.
+
+Non-compliant:
+
+```kotlin
+fun Content(modifier: Modifier = Modifier.fillMaxSize()) {
+  Text("Greetings", modifier) // fillMaxSize will be ignored here
+}
+```
+
+Compliant:
+
+```kotlin
+fun Content(modifier: Modifier = Modifier) {
+  Text("Greetings", modifier.fillMaxSize())
+}
+```
+
+## Rule `MissingModifierDefaultValue`
+
+Checks that the `modifier` parameter of a `Composable` function has a default value.
+
+Non-compliant:
+
+```kotlin
+fun Content(modifier: Modifier) {
+  Text("Greetings")
+}
+```
+
+Compliant:
+
+```kotlin
+fun Content(modifier: Modifier = Modifier) {
+  Text("Greetings")
+}
+```
+
+
 ## Rule `ModifierHeightWithText` 
 
 Suggests using `Modifier.heightIn()` instead of `Modifier.height()` on a layouts which have `Text` children, so that if the text turns out to be long and would overflow and wrap, layout will not cut it off
