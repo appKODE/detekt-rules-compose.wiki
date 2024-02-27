@@ -209,3 +209,69 @@ Google's `androidx.compose.material` composables follow this convention.
 ## Rule `PublicComposablePreview`
 
 Finds and reports composable previews which are not marked as `private`
+
+## Rule `TopLevelComposableFunctions`
+
+Checks that composable function is defined as a top-level function.
+
+`allowInObjects` config property can be used to control if usage of composable functions
+in `object` is permitted.
+
+Non-compliant code would look like this:
+
+```kotlin
+interface Screen {
+  @Composable
+  fun Content(modifier: Modifier = Modifier)
+}
+
+class ScreenImpl : Screen {
+  @Composable
+  override fun Content(modifier: Modifier) {
+    Text("Greetings", modifier.fillMaxSize())
+  }
+}
+```
+
+And the compliant code is to have a top-level composable function:
+
+```kotlin
+fun ScreenContent(modifier: Modifier = Modifier) {
+  Text("Greetings", modifier.fillMaxSize())
+}
+```
+## Rule `ComposableFunctionName`
+
+The `@Composable` functions that return Unit should start with upper-case while the ones that return a value should
+start with lower case.
+
+Examples of compliant and non-compliant code are given below.
+
+Non-compliant:
+```kotlin
+@Composable
+fun button() {
+  …
+}
+```
+Correct:
+```kotlin
+@Composable
+fun Button() {
+  …
+}
+```
+
+Non-compliant:
+```kotlin
+@Composable
+fun Value(): Int = …
+```
+
+Compliant:
+```kotlin
+@Composable
+fun value(): Int = …
+```
+
+See also: [Compose API guidelines](https://github.com/androidx/androidx/blob/androidx-main/compose/docs/compose-api-guidelines.md#naming-unit-composable-functions-as-entities).
