@@ -275,3 +275,36 @@ fun value(): Int = …
 ```
 
 See also: [Compose API guidelines](https://github.com/androidx/androidx/blob/androidx-main/compose/docs/compose-api-guidelines.md#naming-unit-composable-functions-as-entities).
+
+## Rule `ConditionCouldBeLifted`
+
+Reports cases where a Compose layout contains a single conditional expression which could be "lifted" out of it.
+
+For example in this code the `if`-condition could be moved outside of `Column` without any problems and this could potentially result in snappier rendering due to less composables having to be accounted for and/or recomposed:
+```kotlin
+Column {
+  if(condition) {
+    Row()
+    Row()
+  }
+}
+```
+
+When moved out:
+```kotlin
+if(condition) {
+  Column {
+    Row()
+    Row()
+  }
+}
+```
+
+Use `ignoreCallsWithArgumentNames` config option to specify argument names which (when present) will make this rule ignore and skip those calls:
+
+```
+// in detekt-config.yaml
+ConditionCouldBeLifted:
+  active: true
+  ignoreCallsWithArgumentNames: [ 'modifier', 'contentAlignment' ]
+```
