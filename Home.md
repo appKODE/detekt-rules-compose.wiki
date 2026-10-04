@@ -252,6 +252,8 @@ fun Item(id: String, modifier: Modifier = Modifier, onClick: () -> Unit) // ✅ 
 
 With `allowTrailingEventHandlers: false` such a handler is reported and should be moved to the required parameters (`id: String, onClick: () -> Unit, modifier: Modifier = Modifier`). An event handler here is a non-composable lambda without a receiver which returns `Unit`. Lambdas with a receiver (`content: LazyListScope.() -> Unit`), lambdas returning a value (`key: (Int) -> Any`), handlers with a default value and parameters named in `trailingSlotNames` are not reported.
 
+With `allowTrailingLambdas: false` the same applies to every required non-composable lambda, event handlers included: `validator: (String) -> Boolean` or `onDraw: DrawScope.() -> Unit` after optional parameters is reported too. Parameters named in `trailingSlotNames` are still not reported, so add the names of DSL builder lambdas which should stay last (like `content: LazyListScope.() -> Unit`) there.
+
 ### Functions which are not checked
 
 Overriding and `actual` functions are skipped: their order is dictated by the overridden or `expect` declaration, which is checked itself.
@@ -261,6 +263,7 @@ ComposableParametersOrdering:
   active: true
   trailingSlotNames: [ 'content' ]
   allowTrailingEventHandlers: true
+  allowTrailingLambdas: true
 ```
 
 ## Rule `ModifierDefaultValue`
