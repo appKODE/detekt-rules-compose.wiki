@@ -1,4 +1,4 @@
-Rules of [detekt-rules-compose](https://github.com/appKODE/detekt-rules-compose), described as of version 2.1.2.
+Rules of [detekt-rules-compose](https://github.com/appKODE/detekt-rules-compose), described as of version 2.2.0.
 
 | Rule | Active by default | Needs type resolution |
 |---|---|---|
@@ -14,10 +14,15 @@ Rules of [detekt-rules-compose](https://github.com/appKODE/detekt-rules-compose)
 | [`ComposableFunctionName`](#rule-composablefunctionname) | yes | no |
 | [`ConditionCouldBeLifted`](#rule-conditioncouldbelifted) | no | yes |
 | [`UnnecessaryLayoutWrapper`](#rule-unnecessarylayoutwrapper) | no | no |
+| [`StateReadCouldBeLowered`](#rule-statereadcouldbelowered) | no | yes |
+| [`NonImmutableDataClassParameter`](#rule-nonimmutabledataclassparameter) | no | yes |
+| [`PartiallyUsedViewState`](#rule-partiallyusedviewstate) | no | yes |
+| [`UnwrappedValueClassImageModel`](#rule-unwrappedvalueclassimagemodel) | no | yes |
 
 "Active by default" is the state in the configuration bundled with the rule set; every rule can be turned on or off
 in your `detekt-config.yml`. Rules which need type resolution only run when detekt has it
-([detekt 1](https://detekt.dev/docs/gettingstarted/type-resolution), `--analysis-mode full` on detekt 2).
+([detekt 1](https://detekt.dev/docs/gettingstarted/type-resolution), `--analysis-mode full` on detekt 2). Without it
+such a rule reports nothing. All four rules added in 2.2.0 need type resolution.
 
 The rule ids, options and behaviour are the same in both artifacts, `ru.kode:detekt-rules-compose` (detekt 1) and
 `ru.kode:detekt-rules-compose-detekt2` (detekt 2).
@@ -518,3 +523,252 @@ The check is name-based and conservative: the wrapper must have nothing but a tr
 - scope modifiers: a child using `weight`, `align`, `alignBy`, `alignByBaseline` or `matchParentSize` depends on the wrapper's scope and is not reported, but the same modifiers passed through a variable are not detected
 - min constraints: the wrapper measures its child with a minimum size of 0; without it the child gets the incoming minimum constraints (for example as the content of a `Surface`) and can be stretched
 - name-based matching: project components named `Box`, `Row` or `Column` are matched too
+
+## Rule `StateReadCouldBeLowered`
+
+Not active by default. Needs type resolution.
+
+Reports a `val` of a composable function which holds a state read (`.value` of a `State` or `.current` of a `CompositionLocal`) and is only used `minDepth` or more composable lambdas deeper. A state read in the function body makes the whole function recompose when the state changes; read next to its use, it recomposes only the scope which needs it.
+
+Non-compliant:
+
+```kotlin
+@Composable
+fun Screen() {
+  val isPortrait = LocalOrientation.current == Orientation.Portrait
+  Card {
+    Surface {
+      if (isPortrait) Text("Portrait")
+    }
+  }
+}
+```
+
+Compliant:
+
+```kotlin
+@Composable
+fun Screen() {
+  Card {
+    Surface {
+      val isPortrait = LocalOrientation.current == Orientation.Portrait
+      if (isPortrait) Text("Portrait")
+    }
+  }
+}
+```
+
+How the depth is counted:
+
+- a lambda passed to any composable lambda parameter counts, not only `content`. The message names the deepest lambda shared by all usages: `"count" is only used inside the content of "Surface"`, or, for another slot, `"title" is only used inside the "topBar" slot of "Scaffold"`
+- the lambda of an `inline` composable (`Box`, `Column`, `Row`) does not count: it is inlined into the caller and is no recomposition scope of its own, a read moved into it is still a read of the scope around
+
+  ```kotlin
+  val count = state.value
+  Card {
+    Column { // inline, not a level
+      Text(text = count.toString()) // ✅ one level deep only
+    }
+  }
+  ```
+- a `crossinline` lambda (`itemContent` of the lazy list `items(list) { }`) and a `noinline` lambda of an inline composable do count: they end up in a lambda of their own
+
+  ```kotlin
+  val count = state.value
+  LazyColumn {
+    items(list) { Text(text = (it + count).toString()) } // ❌ used inside the "itemContent" slot of "items"
+  }
+  ```
+- a lambda which is not composable (`onClick`, `forEach { }`) does not count
+
+Not reported:
+
+- `.value` of a receiver which is not a `State` and `.current` of one which is not a `CompositionLocal` (subtypes like `MutableState`, nullable and smart cast receivers are recognized)
+- a delegate (`val count by state`), a `var`, a `val` with a `remember*` call or a lambda in its initializer
+- a `val` whose initializer uses a name which is redeclared on the way down: moved there, it would read another declaration
+- a `val` which is not used, is used in the function body or fewer than `minDepth` lambdas deep
+
+Limits: only the `val`s declared directly in the block body of a composable function are checked, the ones in nested blocks and functions with an expression body are not.
+
+```
+// in detekt-config.yaml
+StateReadCouldBeLowered:
+  active: true
+  minDepth: 2
+```
+
+The bundled default of `minDepth` is `2`.
+
+## Rule `NonImmutableDataClassParameter`
+
+Not active by default. Needs type resolution.
+
+Reports a parameter of a composable function whose type, or one of its type arguments, is a data class which is not marked with `@Immutable` or `@Stable`.
+
+With strong skipping (the default since Kotlin 2.0.20) a composable with an unstable parameter is skippable too, but such a parameter is compared by instance (`===`) instead of `equals()`: an equal data class which is created anew, by a `copy()` or a mapper, still recomposes the composable. The annotation brings the comparison by `equals()` back.
+
+Non-compliant:
+
+```kotlin
+data class Profile(val name: String)
+
+@Composable
+fun ProfileCard(profile: Profile) {} // ❌ is a data class "Profile" which is not marked with @Immutable or @Stable
+
+@Composable
+fun ProfileList(profiles: List<Profile>) {} // ❌ uses a data class "Profile" which is not marked …
+```
+
+Compliant:
+
+```kotlin
+@Immutable
+data class Profile(val name: String)
+
+@Composable
+fun ProfileCard(profile: Profile) {}
+```
+
+Not reported:
+
+- data classes of the `kotlin` package (`Pair`, `Triple`), they can't be annotated
+- data classes of a library built with the Compose compiler which are known to be stable at compile time (`@StabilityInferred`). A generic one is stable together with the type arguments it depends on, and only those arguments are checked: with `data class Box<T>(val value: T)` in a library, `Box<Int>` is not reported and `Box<Profile>` reports `Profile`
+- data classes of the packages listed in `ignoredPackageSegments`, for example generated ones. A segment is matched against the package only, not against the names of outer classes
+- data classes matching `stableTypePatterns`
+- `vararg` parameters, types which are not data classes, types which can't be resolved
+
+`stableTypePatterns` has the syntax of the [stability configuration file](https://developer.android.com/develop/ui/compose/performance/stability/fix#configuration-file) of the Compose compiler. A detekt rule can't locate that file (`stability_config.conf`) itself, copy its lines into the option:
+
+- `*` is one or more characters within one name segment: `java.time.*`, `com.example.P*`
+- `**` crosses the segments: `com.example.**`, `com.**.Inner`
+- a generic suffix tells which type arguments are still checked: in `com.example.Both<*,_>` the first argument is checked and the second (`_`) is not. Without the suffix all arguments are checked
+- blank lines and lines starting with `//` are skipped
+- a line which the Compose compiler would not accept (`com.example.*Profile`, a trailing comment, `com/example/Profile`) fails the run with `NonImmutableDataClassParameter: stableTypePatterns "<pattern>" is not a valid pattern`
+
+Limits:
+
+- a class of the linted module is judged by its annotations only. The stability which the Compose compiler would infer for it (all properties are `val`s of stable types) is not computed, the class has no `@StabilityInferred` inside detekt. Annotate such a class or list it in `stableTypePatterns`
+- a library data class whose stability the Compose compiler left to the runtime (it has properties of classes of another module) is reported. List it in `stableTypePatterns`
+- unlike the Compose compiler, the rule does not match a pattern against the supertypes of a class
+- the type arguments are read from the written type, the ones behind a type alias are not seen
+- only data classes are judged: an unstable `List`, `java.util.Date` or a class with a `var` is not reported, neither is the extension receiver of the composable. `List<Profile>` stays unstable for the Compose compiler even with an annotated `Profile`, use an immutable collection or the stability configuration file for that
+
+The `ImmutableDataClass` rule of the [`kode` rule set](https://github.com/appKODE/detekt-rules) reports the declaration of a data class in a `ui` package without `@Immutable`. This rule reports the usage, wherever the class is declared, and accepts `@Stable` too. When both are active, `ignoredPackageSegments: [ 'ui' ]` leaves the classes of the `ui` packages to `ImmutableDataClass`.
+
+```
+// in detekt-config.yaml
+NonImmutableDataClassParameter:
+  active: true
+  ignoredPackageSegments: [ 'schema' ]
+  stableTypePatterns: [ 'com.example.model.**', 'java.time.*' ]
+```
+
+Both options are empty by default.
+
+## Rule `PartiallyUsedViewState`
+
+Not active by default. Needs type resolution.
+
+Reports a composable function which takes a whole view state but reads only a few of its properties. Such a function is recomposed on every change of the state, it should take the properties it needs instead.
+
+Non-compliant:
+
+```kotlin
+data class ViewState(val title: String, val subtitle: String, val items: List<Item>, val isLoading: Boolean)
+
+@Composable
+fun Header(state: ViewState) { // ❌ reads only 1 of 4 "ViewState" properties (title)
+  Text(text = state.title)
+}
+```
+
+Compliant:
+
+```kotlin
+@Composable
+fun Header(title: String) {
+  Text(text = title)
+}
+```
+
+A parameter is checked when the simple name of its class matches the regex `stateClassPattern` and the class has at least `usedFieldsThreshold` properties. It is reported when at least one and fewer than `usedFieldsThreshold` of them are read. A nullable state (`state: ViewState?`, `state?.title`, `state!!.title`, `state != null`) is handled the same way.
+
+What counts:
+
+- only public and internal properties, the inherited ones included; private and extension properties are neither counted nor reads
+- `state.title`
+- `title` inside `with(state) { }`, `state.run { }` and `state.apply { }`. The read is matched by the receiver instance, so inside nested scope functions a name belongs to the receiver it is resolved on
+- a destructuring declaration: `val (title, _) = state` reads `title`
+
+Not reported:
+
+- a function which uses the state as a whole: passes it on (`log(state)`, `remember(state) { }`), calls its function (`state.copy()`, `describe()` inside `with(state) { }`), mentions `this` inside the scope function, or uses the result of `state.apply { }` as a value, also as the value of an `if`, `when` or `try` branch
+- `state.let { it.title }` and `state.also { }`: they pass the state on, so they are uses of the whole state
+- a function whose signature is not its own: `override`, `open`, `abstract`, `expect`, `actual` or declared in an interface
+- a state which is not read at all or is only compared with `null`
+- `vararg` parameters and functions which are not composable
+
+An invalid `stateClassPattern` fails the run with `PartiallyUsedViewState: stateClassPattern "<pattern>" is not a valid regex`.
+
+Limits: `with`, `run` and `apply` are matched by name.
+
+```
+// in detekt-config.yaml
+PartiallyUsedViewState:
+  active: true
+  stateClassPattern: '.*ViewState'
+  usedFieldsThreshold: 3
+```
+
+The bundled defaults are `'.*ViewState'` and `3`.
+
+## Rule `UnwrappedValueClassImageModel`
+
+Not active by default. Needs type resolution.
+
+Reports a value class passed as is as a Coil image model. The `model` parameter is `Any?`, so the code compiles, but the value class gets boxed and Coil can't load an image from it. Pass the underlying value.
+
+Non-compliant:
+
+```kotlin
+@JvmInline
+value class ImageUrl(val value: String)
+
+@Composable
+fun Avatar(url: ImageUrl) {
+  AsyncImage(model = url, contentDescription = null)
+  AsyncImage(model = ImageRequest.Builder(context).data(url).build(), contentDescription = null)
+}
+```
+
+Compliant:
+
+```kotlin
+@Composable
+fun Avatar(url: ImageUrl) {
+  AsyncImage(model = url.value, contentDescription = null)
+  AsyncImage(model = ImageRequest.Builder(context).data(url.value).build(), contentDescription = null)
+}
+```
+
+Checked arguments:
+
+- the `model` argument (named or positional) of the functions listed in `imageFunctions`, matched by the name of the function
+- the `data` argument of a `data(...)` call whose resolved declaring class ends with `.ImageRequest.Builder`, so both `coil.request.ImageRequest.Builder` and the one of `coil3`, also when the builder is not the start of a call chain (`builder.apply { data(url) }`)
+
+A nullable value class (`ImageUrl?`) and a model which is smart cast to a value class (`if (model is ImageUrl) AsyncImage(model = model, …)`) are reported too.
+
+Not reported:
+
+- value classes of the `kotlin` package (`UInt`, `Result`)
+- an unwrapped value (`url.value`), a regular class, `Any?`, an unresolved expression
+- a value class passed to other functions or other parameters
+
+```
+// in detekt-config.yaml
+UnwrappedValueClassImageModel:
+  active: true
+  imageFunctions: [ 'AsyncImage', 'SubcomposeAsyncImage', 'rememberAsyncImagePainter' ]
+```
+
+The bundled default of `imageFunctions` is `[ 'AsyncImage', 'SubcomposeAsyncImage', 'rememberAsyncImagePainter' ]`; the bundled `config.yml` does not list the option.
