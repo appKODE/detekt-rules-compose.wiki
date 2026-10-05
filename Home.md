@@ -771,4 +771,4 @@ UnwrappedValueClassImageModel:
   imageFunctions: [ 'AsyncImage', 'SubcomposeAsyncImage', 'rememberAsyncImagePainter' ]
 ```
 
-The bundled default of `imageFunctions` is `[ 'AsyncImage', 'SubcomposeAsyncImage', 'rememberAsyncImagePainter' ]`; the bundled `config.yml` does not list the option.
+This list is the bundled default of `imageFunctions`; add the names of your own image wrappers which take a `model` to it.
