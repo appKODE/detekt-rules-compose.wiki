@@ -812,19 +812,18 @@ Not reported:
 - a parameter without a default value, or with another one (`modifier: Modifier = Modifier.fillMaxWidth()`)
 - another argument: a modifier chain (`Modifier.padding(8.dp)`), a variable or a parameter which holds a modifier
 - a function of a library. Only the functions declared in the analyzed sources have their default values available, so `Text(title, modifier = Modifier)` is reported for your own `Text` wrapper and not for the one of Compose
-- a positional argument followed by another positional one, `AppCard("Title", Modifier, 2)`: it can't be removed alone, the next argument would move to its parameter. A trailing lambda outside the parentheses does not count, `AppCard("Title", Modifier) { }` is reported, and so is an argument followed by named ones only
 - a generated function, like the `copy` of a data class
 - the constructor call of a supertype (`class Child : Base(Modifier)`) or of an enum entry
 - a call which can't be resolved, or which is resolved with an error (a wrong argument type, an extra argument)
 
-Removing the argument can make the call resolve to another overload which has no such parameter. The rule does not look for one, add the function to `ignoredFunctions` in that case.
+A positional argument followed by another positional one can't be removed alone, the next argument would move to its parameter. The message tells to pass the following arguments by name then: `AppCard("Title", Modifier, false)` becomes `AppCard("Title", enabled = false)`. A trailing lambda outside the parentheses does not count, `AppCard("Title", Modifier) { }` only needs the argument removed, and so does an argument followed by named ones.
+
+Removing the argument can make the call resolve to another overload which has no such parameter. The rule does not look for one, suppress the finding with `@Suppress("UnnecessaryModifierArgument")` in that case.
 
 ```
 // in detekt-config.yaml
 UnnecessaryModifierArgument:
   active: true
-  ignoredFunctions: [ 'AppButton', 'com.example.uikit.AppCard' ]
-  ignoredPackageSegments: [ 'uikit' ]
 ```
 
-Both options are empty by default. `ignoredFunctions` takes the names of called functions, simple (`AppButton`) or fully qualified (`com.example.uikit.AppCard`, `com.example.Scope.Item` for a member, the name of the class for a constructor). An inherited or a delegated member is named after the class or the interface which declares it (`com.example.Base.Item`, not `com.example.Child.Item`), a constructor called through a type alias after the class and not the alias, a member of a companion object with the companion (`com.example.Outer.Companion.Make`), and a call through `operator fun invoke` is named `invoke`. `ignoredPackageSegments` skips every function declared in a package which has one of the segments, matched the same way as in `NonImmutableDataClassParameter`: `uikit` matches `com.example.uikit.button`, but not `com.example.uikitx`.
+The rule has no options.
