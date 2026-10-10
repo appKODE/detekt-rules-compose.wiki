@@ -804,7 +804,7 @@ fun Header(title: String) {
 Checked arguments:
 
 - an argument which is `Modifier` itself, also fully qualified (`androidx.compose.ui.Modifier`) or in parentheses, whether positional, named or out of order
-- passed to a parameter whose default value is `Modifier` itself. The name of the parameter does not matter, `contentModifier: Modifier = Modifier` is checked the same; neither does the kind of the function: composables, regular functions, members, extensions and constructors are checked
+- passed to a parameter whose default value is `Modifier` itself. The name of the parameter does not matter, `contentModifier: Modifier = Modifier` is checked the same; neither does the kind of the function: composables, regular functions, members (inherited and delegated ones included), extensions and constructors called in an expression (`AppCard(Modifier)`, also through a type alias) are checked
 - of the overload which is actually called
 
 Not reported:
@@ -812,7 +812,10 @@ Not reported:
 - a parameter without a default value, or with another one (`modifier: Modifier = Modifier.fillMaxWidth()`)
 - another argument: a modifier chain (`Modifier.padding(8.dp)`), a variable or a parameter which holds a modifier
 - a function of a library. Only the functions declared in the analyzed sources have their default values available, so `Text(title, modifier = Modifier)` is reported for your own `Text` wrapper and not for the one of Compose
-- a call which can't be resolved
+- a positional argument followed by another positional one, `AppCard("Title", Modifier, 2)`: it can't be removed alone, the next argument would move to its parameter. A trailing lambda outside the parentheses does not count, `AppCard("Title", Modifier) { }` is reported, and so is an argument followed by named ones only
+- a generated function, like the `copy` of a data class
+- the constructor call of a supertype (`class Child : Base(Modifier)`) or of an enum entry
+- a call which can't be resolved, or which is resolved with an error (a wrong argument type, an extra argument)
 
 Removing the argument can make the call resolve to another overload which has no such parameter. The rule does not look for one, add the function to `ignoredFunctions` in that case.
 
@@ -824,4 +827,4 @@ UnnecessaryModifierArgument:
   ignoredPackageSegments: [ 'uikit' ]
 ```
 
-Both options are empty by default. `ignoredFunctions` takes the names of called functions, simple (`AppButton`) or fully qualified (`com.example.uikit.AppCard`, `com.example.Scope.Item` for a member, the name of the class for a constructor). `ignoredPackageSegments` skips every function declared in a package which has one of the segments, matched the same way as in `NonImmutableDataClassParameter`: `uikit` matches `com.example.uikit.button`, but not `com.example.uikitx`.
+Both options are empty by default. `ignoredFunctions` takes the names of called functions, simple (`AppButton`) or fully qualified (`com.example.uikit.AppCard`, `com.example.Scope.Item` for a member, the name of the class for a constructor). An inherited or a delegated member is named after the class or the interface which declares it (`com.example.Base.Item`, not `com.example.Child.Item`), a constructor called through a type alias after the class and not the alias, a member of a companion object with the companion (`com.example.Outer.Companion.Make`), and a call through `operator fun invoke` is named `invoke`. `ignoredPackageSegments` skips every function declared in a package which has one of the segments, matched the same way as in `NonImmutableDataClassParameter`: `uikit` matches `com.example.uikit.button`, but not `com.example.uikitx`.
