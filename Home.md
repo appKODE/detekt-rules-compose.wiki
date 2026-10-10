@@ -18,11 +18,12 @@ Rules of [detekt-rules-compose](https://github.com/appKODE/detekt-rules-compose)
 | [`NonImmutableDataClassParameter`](#rule-nonimmutabledataclassparameter) | no | yes |
 | [`PartiallyUsedViewState`](#rule-partiallyusedviewstate) | no | yes |
 | [`UnwrappedValueClassImageModel`](#rule-unwrappedvalueclassimagemodel) | no | yes |
+| [`UnnecessaryModifierArgument`](#rule-unnecessarymodifierargument) | no | yes |
 
 "Active by default" is the state in the configuration bundled with the rule set; every rule can be turned on or off
 in your `detekt-config.yml`. Rules which need type resolution only run when detekt has it
 ([detekt 1](https://detekt.dev/docs/gettingstarted/type-resolution), `--analysis-mode full` on detekt 2). Without it
-such a rule reports nothing. All four rules added in 2.2.0 need type resolution.
+such a rule reports nothing. All five rules added in 2.2.0 need type resolution.
 
 The rule ids, options and behaviour are the same in both artifacts, `ru.kode:detekt-rules-compose` (detekt 1) and
 `ru.kode:detekt-rules-compose-detekt2` (detekt 2).
@@ -772,3 +773,55 @@ UnwrappedValueClassImageModel:
 ```
 
 This list is the bundled default of `imageFunctions`; add the names of your own image wrappers which take a `model` to it.
+
+## Rule `UnnecessaryModifierArgument`
+
+Not active by default. Needs type resolution.
+
+Reports a `Modifier` passed to a parameter which already has `Modifier` as its default value. The argument changes nothing and can be removed.
+
+Non-compliant:
+
+```kotlin
+@Composable
+fun Header(title: String) {
+  Text(title, modifier = Modifier)
+  AppCard(Modifier) { Text(title) }
+}
+```
+
+Compliant:
+
+```kotlin
+@Composable
+fun Header(title: String) {
+  Text(title)
+  AppCard { Text(title) }
+  Text(title, modifier = Modifier.padding(8.dp))
+}
+```
+
+Checked arguments:
+
+- an argument which is `Modifier` itself, also fully qualified (`androidx.compose.ui.Modifier`) or in parentheses, whether positional, named or out of order
+- passed to a parameter whose default value is `Modifier` itself. The name of the parameter does not matter, `contentModifier: Modifier = Modifier` is checked the same; neither does the kind of the function: composables, regular functions, members, extensions and constructors are checked
+- of the overload which is actually called
+
+Not reported:
+
+- a parameter without a default value, or with another one (`modifier: Modifier = Modifier.fillMaxWidth()`)
+- another argument: a modifier chain (`Modifier.padding(8.dp)`), a variable or a parameter which holds a modifier
+- a function of a library. Only the functions declared in the analyzed sources have their default values available, so `Text(title, modifier = Modifier)` is reported for your own `Text` wrapper and not for the one of Compose
+- a call which can't be resolved
+
+Removing the argument can make the call resolve to another overload which has no such parameter. The rule does not look for one, add the function to `ignoredFunctions` in that case.
+
+```
+// in detekt-config.yaml
+UnnecessaryModifierArgument:
+  active: true
+  ignoredFunctions: [ 'AppButton', 'com.example.uikit.AppCard' ]
+  ignoredPackageSegments: [ 'uikit' ]
+```
+
+Both options are empty by default. `ignoredFunctions` takes the names of called functions, simple (`AppButton`) or fully qualified (`com.example.uikit.AppCard`, `com.example.Scope.Item` for a member, the name of the class for a constructor). `ignoredPackageSegments` skips every function declared in a package which has one of the segments, matched the same way as in `NonImmutableDataClassParameter`: `uikit` matches `com.example.uikit.button`, but not `com.example.uikitx`.
